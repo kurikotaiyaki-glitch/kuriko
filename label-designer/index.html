@@ -1,3 +1,4 @@
+<meta charset="utf-8">
 <title>POPラベル工房</title>
 <meta name="description" content="色・フォント・テキストを自由に組み替えて、店頭POP値札をつくるデザインツール。">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -608,6 +609,10 @@
     background:var(--surface-2); border:1px solid var(--border); border-radius:var(--radius-sm);
   }
   .product-form h3.sub{ margin-top:0; }
+  .sheet-status{ display:flex; flex-wrap:wrap; align-items:center; gap:4px 10px; margin:-4px 0 10px; }
+  .sheet-status a{ color:var(--focus); }
+  .sheet-status[data-tone="ok"] #sheetStatusText{ color:#2f7a3a; }
+  .sheet-status[data-tone="err"] #sheetStatusText{ color:var(--accent-strong); }
   .product-form-actions{ display:flex; gap:8px; align-items:center; margin-top:14px; }
   .preset-card{
     appearance:none; cursor:pointer; text-align:left;
@@ -735,6 +740,11 @@
     <section class="panel" id="presetPanel">
       <h2><span class="num">1</span>商品を選ぶ</h2>
       <p class="hint" id="presetHint">クリックするとそのPOPに切り替わります。</p>
+      <p class="hint sheet-status" id="sheetStatus" hidden>
+        <span id="sheetStatusText"></span>
+        <a id="sheetOpenLink" href="#" target="_blank" rel="noopener">シートを開く</a>
+        <button type="button" class="saved-clear" id="sheetReload">今すぐ読み直す</button>
+      </p>
       <div class="preset-grid" id="presetGrid"></div>
 
       <div class="product-form" id="productForm" hidden>
@@ -1713,7 +1723,8 @@
    "presetPanel","presetGrid","presetHint","presetPrice","presetTaxRate","presetTaxOut",
    "headerUploadRow","headerFile","headerClear",
    "badgeUploadRow","badgeFile","badgeClear",
-   "productForm","productFormTitle","productFields","productSave","productCancel"
+   "productForm","productFormTitle","productFields","productSave","productCancel",
+   "sheetStatus","sheetStatusText","sheetOpenLink","sheetReload"
   ].forEach(function(id){ els[id] = document.getElementById(id); });
 
   function defaultSizes(){
@@ -2204,6 +2215,7 @@
       applyPreset();
     });
     els.productSave.addEventListener("click", submitProductForm);
+    if(els.sheetReload) els.sheetReload.addEventListener("click", function(){ syncProductsFromSheet(); });
     els.productCancel.addEventListener("click", closeProductForm);
     els.headerClear.addEventListener("click", function(){
       delete headerImages[currentProduct().id];
@@ -2469,8 +2481,10 @@
   var seededIds = [];
   var badgeLinesFixed = false;
   var badgeFilled = false;
+  var sheetHidden = [];   // シート由来の商品のうち、このPCで「×」で消したもの（再追加しない）
   function loadProducts(){
     var stored = readJson(PRODUCTS_KEY);
+    sheetHidden = Array.isArray(stored.sheetHidden) ? stored.sheetHidden : [];
     products = {
       wide: Array.isArray(stored.wide) ? stored.wide : [],
       tall: Array.isArray(stored.tall) ? stored.tall : []
@@ -2521,10 +2535,221 @@
     if(added || fixed) saveProducts();
   }
   function saveProducts(){
-    if(!writeJson(PRODUCTS_KEY, {wide:products.wide, tall:products.tall, seededIds:seededIds, badgeLinesFixed:badgeLinesFixed, badgeFilled:badgeFilled})){
+    if(!writeJson(PRODUCTS_KEY, {wide:products.wide, tall:products.tall, seededIds:seededIds, badgeLinesFixed:badgeLinesFixed, badgeFilled:badgeFilled, sheetHidden:sheetHidden})){
       setStatus("このブラウザでは商品を記録できません（プライベートウィンドウなど）", "err");
     }
   }
+
+
+  // ---- Googleスプレッドシート連携 ----
+  // スプシ「キャラ焼き商品」タブに行を足すと、次にこのページを開いたとき（または「今すぐ読み直す」）
+  // キティ型POPの一覧に自動で加わる。価格・説明文・英語名はシートの値が正で、毎回シートの値に揃える。
+  // 色・ふりがな・アレルギー表示・下部の表記はシートに無いので、初回はブランドと味から既定値を入れ、
+  // 以降はこのPCで直した値をそのまま保つ。シートに「本体色」「ヘッダー色」「アレルギー」「ふりがな」
+  // 「下部の表記」「バッジ」列を足せば、その列の値が使われる。
+  var SHEET_ID = "1AQvp39gFwZC39cWhKZy6Gm105wzOnb-5NTKuFID9yNg";
+  var SHEET_SOURCES = {
+    tall: {gid:"1890460702", label:"キャラ焼き商品"}
+  };
+  function sheetCsvUrl(gid){
+    return "https://docs.google.com/spreadsheets/d/"+SHEET_ID+"/gviz/tq?tqx=out:csv&gid="+gid+"&_="+Date.now();
+  }
+  function sheetEditUrl(gid){
+    return "https://docs.google.com/spreadsheets/d/"+SHEET_ID+"/edit?gid="+gid+"#gid="+gid;
+  }
+  // ブランド（商品名）ごとの既定値。無いブランドは「〜焼き」を外した名前と薄ピンクのヘッダーで始める。
+  var BRAND_DEFAULTS = {
+    "ハローキティ♥焼き": {short:"",         header:"#f6c2d9", copy:KITTY_COPY, badge_color:ACCENT_RED, ruby:""},
+    "西武電車焼き":       {short:"西武",     header:"#f7e07a", copy:"西武鉄道株式会社商品化許諾済", badge_color:"#1b5aa8", ruby:"せいぶでんしゃやき"},
+    "けいきゅん焼き":     {short:"けいきゅん", header:"#f0e8d0", copy:"", badge_color:ACCENT_RED, ruby:""},
+    "クロミ焼き":         {short:"クロミ",   header:"#7b6bb0", copy:"© '25 SANRIO CO., LTD. APPR. NO. L663543", badge_color:ACCENT_RED, ruby:""},
+    "コイキング焼き":     {short:"コイキング", header:"#f6c86a", copy:"", badge_color:ACCENT_RED, ruby:""},
+    "そうにゃん焼き":     {short:"そうにゃん", header:"#cfe3f7", copy:"", badge_color:ACCENT_RED, ruby:""},
+    "DB.スターマン焼き":  {short:"スターマン", header:"#cfe0f2", copy:"", badge_color:ACCENT_RED, ruby:""},
+    "ちびまる子ちゃん焼き": {short:"まる子",  header:"#fbe3a0", copy:"", badge_color:ACCENT_RED, ruby:""},
+    "コジコジ焼き":       {short:"コジコジ", header:"#dcecf7", copy:"", badge_color:ACCENT_RED, ruby:""}
+  };
+  // 中身（味）に含まれる言葉 → 本体の色。上から順に最初に当たったもの。
+  var FLAVOR_COLORS = [
+    ["りんご", "#e60012"], ["チョコ", "#5c3a21"], ["小倉", "#6b2c4a"], ["あずき", "#6b2240"],
+    ["カスタード", "#f2b457"], ["苺", "#ee7faa"], ["いちご", "#ee7faa"], ["ミルク", "#aed9ee"],
+    ["抹茶", "#4e7a2a"], ["よもぎ", "#4e7a2a"], ["さつま", "#7a2e7e"], ["いも", "#7a2e7e"], ["白あん", "#efe4b0"]
+  ];
+  // 中身（味）に出てきたら自動で足すアレルギー品目（表記はシートに列があればそちらが優先）
+  var FLAVOR_ALLERGENS = [["りんご","りんご"],["もも","もも"],["桃","もも"],["バナナ","バナナ"],["ごま","ごま"],["くるみ","くるみ"],["オレンジ","オレンジ"],["キウイ","キウイフルーツ"]];
+
+  function parseCsv(text){
+    var rows = [], row = [], cell = "", q = false;
+    for(var i = 0; i < text.length; i++){
+      var c = text[i];
+      if(q){
+        if(c === '"'){ if(text[i+1] === '"'){ cell += '"'; i++; } else { q = false; } }
+        else cell += c;
+      }else if(c === '"'){ q = true; }
+      else if(c === ","){ row.push(cell); cell = ""; }
+      else if(c === "\n" || c === "\r"){
+        if(c === "\r" && text[i+1] === "\n") i++;
+        row.push(cell); rows.push(row); row = []; cell = "";
+      }else cell += c;
+    }
+    if(cell !== "" || row.length){ row.push(cell); rows.push(row); }
+    return rows;
+  }
+  function normText(s){
+    return String(s == null ? "" : s).normalize("NFKC").replace(/\s+/g, "").replace(/♡/g, "♥").trim();
+  }
+  // 見出しの言い回しのゆれを吸収して列番号を引く（「価格（税抜・円）」も「税抜」も同じ列扱い）
+  function sheetColumns(header){
+    var want = {
+      brand:["ブランド","商品名"], flavor:["中身","味"], english:["英語"], desc:["商品詳細","説明"],
+      price:["税抜","価格"], taxIn:["税込"], allergy:["アレルギー"], ruby:["ふりがな","よみ"],
+      copy:["下部","表記","コピー"], badge:["バッジ"], header:["ヘッダー"], body:["本体"], hide:["非表示","表示"]
+    };
+    var cols = {};
+    Object.keys(want).forEach(function(k){
+      for(var i = 0; i < header.length; i++){
+        var hd = normText(header[i]);
+        if(!hd) continue;
+        if(cols.price === i && k === "taxIn") continue;
+        if(want[k].some(function(w){ return hd.indexOf(w) >= 0; })){
+          if(k === "price" && hd.indexOf("税込") >= 0) continue;
+          if(k === "brand" && hd.indexOf("中身") >= 0) continue;
+          cols[k] = i; break;
+        }
+      }
+    });
+    return cols;
+  }
+  function pick(row, cols, key){ var i = cols[key]; return i == null ? "" : String(row[i] == null ? "" : row[i]).trim(); }
+  function toInt(s){ var n = parseInt(String(s).replace(/[^0-9]/g, ""), 10); return isFinite(n) ? n : null; }
+  function sheetKeyOf(brand, flavor){ return normText(brand) + "|" + normText(flavor); }
+  function colorOrDefault(v, d){ return /^#[0-9a-fA-F]{6}$/.test(v) ? v.toLowerCase() : d; }
+
+  function productFromSheetRow(row, cols){
+    var brand = pick(row, cols, "brand"), flavor = pick(row, cols, "flavor");
+    if(!brand || !flavor) return null;
+    var english = pick(row, cols, "english");
+    var price = toInt(pick(row, cols, "price"));
+    if(price == null) return null;
+    var taxIn = toInt(pick(row, cols, "taxIn"));
+    var taxRate = (taxIn != null && Math.floor(price * 1.10) === taxIn && Math.floor(price * 1.08) !== taxIn) ? 10 : 8;
+    var def = BRAND_DEFAULTS[brand] || BRAND_DEFAULTS[normText(brand)]
+           || {short:brand.replace(/焼き$/, ""), header:"#f6c2d9", copy:"", badge_color:ACCENT_RED, ruby:""};
+    var body = "#e60012";
+    for(var i = 0; i < FLAVOR_COLORS.length; i++){ if(flavor.indexOf(FLAVOR_COLORS[i][0]) >= 0){ body = FLAVOR_COLORS[i][1]; break; } }
+    var allergy = pick(row, cols, "allergy");
+    if(allergy){
+      if(allergy.indexOf("アレルギー") < 0) allergy = ALLERGY_PREFIX + " " + allergy.replace(/[,、，]/g, "・");
+    }else{
+      var items = ["卵","小麦","乳成分","大豆"];
+      FLAVOR_ALLERGENS.forEach(function(a){ if(flavor.indexOf(a[0]) >= 0 && items.indexOf(a[1]) < 0) items.push(a[1]); });
+      allergy = ALLERGY_PREFIX + " " + items.join("・");
+    }
+    var badge = pick(row, cols, "badge");
+    if(badge.length === 4 && badge.indexOf("\n") < 0 && badge.slice(2) === "限定") badge = badge.slice(0,2) + "\n" + badge.slice(2);
+    return {
+      id: "sheet-" + normText(brand).replace(/[^0-9A-Za-z\u3040-\u30ff\u4e00-\u9fff]/g, "") + "-" + normText(flavor).replace(/[^0-9A-Za-z\u3040-\u30ff\u4e00-\u9fff]/g, ""),
+      sheetKey: sheetKeyOf(brand, flavor),
+      name: def.short ? def.short + "・" + flavor : flavor,
+      badge: badge || "店舗\n限定",
+      title: brand,
+      ruby: pick(row, cols, "ruby") || def.ruby || "",
+      sub: "〈" + flavor + "〉" + (english ? "〈" + english + "〉" : ""),
+      desc: pick(row, cols, "desc"),
+      price: price, taxRate: taxRate,
+      allergyText: allergy,
+      copy: pick(row, cols, "copy") || def.copy || "",
+      header: colorOrDefault(pick(row, cols, "header"), def.header),
+      body: colorOrDefault(pick(row, cols, "body"), body),
+      badge_color: def.badge_color,
+      _sheetHas: {allergy:!!pick(row, cols, "allergy"), header:!!pick(row, cols, "header"), body:!!pick(row, cols, "body"),
+                  ruby:!!pick(row, cols, "ruby"), copy:!!pick(row, cols, "copy"), badge:!!pick(row, cols, "badge")}
+    };
+  }
+
+  // 既存の商品のうち、同じブランド×味のものを探す（手で登録済みの分も重複させない）
+  function findExistingForSheet(list, key){
+    for(var i = 0; i < list.length; i++){ if(list[i].sheetKey === key) return list[i]; }
+    var parts = key.split("|");
+    for(var j = 0; j < list.length; j++){
+      var p = list[j];
+      if(normText(p.title) !== parts[0]) continue;
+      var m = /〈([^〉]*)〉/.exec(p.sub || "");
+      if(m && normText(m[1]) === parts[1]) return p;
+    }
+    return null;
+  }
+
+  function mergeSheetProducts(m, incoming){
+    var list = products[m];
+    var added = 0, updated = 0, dirty = false;
+    incoming.forEach(function(src){
+      if(sheetHidden.indexOf(src.sheetKey) >= 0) return;
+      var has = src._sheetHas; delete src._sheetHas;
+      var cur = findExistingForSheet(list, src.sheetKey);
+      if(!cur){ list.push(src); added++; return; }
+      var changed = false;
+      if(!cur.sheetKey){ cur.sheetKey = src.sheetKey; dirty = true; }   // 紐づけだけなら「更新」には数えない
+      // シートが正の項目：毎回シートに揃える
+      ["price","taxRate","desc","sub","title"].forEach(function(k){
+        if(cur[k] !== src[k]){ cur[k] = src[k]; changed = true; }
+      });
+      // シートに列があるときだけ上書きする項目
+      ["allergyText","header","body","ruby","copy","badge"].forEach(function(k){
+        var col = {allergyText:"allergy"}[k] || k;
+        if(has[col] && cur[k] !== src[k]){ cur[k] = src[k]; changed = true; }
+      });
+      if(changed){ updated++; dirty = true; }
+    });
+    return {added:added, updated:updated, dirty:dirty};
+  }
+
+  function setSheetStatus(msg, tone, gid){
+    if(!els.sheetStatus) return;
+    els.sheetStatus.hidden = false;
+    els.sheetStatus.setAttribute("data-tone", tone || "");
+    els.sheetStatusText.textContent = msg;
+    els.sheetOpenLink.href = sheetEditUrl(gid);
+  }
+
+  var sheetSyncing = false;
+  function syncProductsFromSheet(){
+    if(sheetSyncing || !window.fetch) return Promise.resolve();
+    return Promise.all(Object.keys(SHEET_SOURCES).map(function(m){ return syncOneSheet(m, SHEET_SOURCES[m]); }));
+  }
+  function syncOneSheet(m, src){
+    sheetSyncing = true;
+    setSheetStatus("スプシ「" + src.label + "」を読み込み中…", "", src.gid);
+    return fetch(sheetCsvUrl(src.gid), {cache:"no-store"})
+      .then(function(r){ if(!r.ok) throw new Error("HTTP " + r.status); return r.text(); })
+      .then(function(text){
+        var rows = parseCsv(text).filter(function(r){ return r.some(function(c){ return String(c).trim(); }); });
+        if(rows.length < 1) throw new Error("空のシート");
+        var cols = sheetColumns(rows[0]);
+        if(cols.brand == null || cols.flavor == null || cols.price == null) throw new Error("見出し行が想定と違います");
+        var incoming = [];
+        for(var i = 1; i < rows.length; i++){
+          var hide = pick(rows[i], cols, "hide");
+          if(/^(非表示|×|x|no|off|0)$/i.test(hide)) continue;
+          var p = productFromSheetRow(rows[i], cols);
+          if(p) incoming.push(p);
+        }
+        var res = mergeSheetProducts(m, incoming);
+        if(res.added || res.dirty) saveProducts();
+        var now = new Date();
+        var hm = ("0"+now.getHours()).slice(-2) + ":" + ("0"+now.getMinutes()).slice(-2);
+        var msg = "スプシ「" + src.label + "」と同期済み（" + hm + "・" + incoming.length + "件）";
+        if(res.added) msg += "／新しく " + res.added + " 件を追加しました。色・アレルギー表示は ✎ で確認してください";
+        else if(res.updated) msg += "／" + res.updated + " 件の価格・説明文を更新";
+        setSheetStatus(msg, res.added ? "ok" : "", src.gid);
+        if(mode === m){ buildPresetGrid(); applyPreset(); }
+      })
+      .catch(function(err){
+        setSheetStatus("スプシを読み込めませんでした（" + ((err && err.message) || "原因不明") + "）。このPCに保存済みの商品を表示しています", "err", src.gid);
+      })
+      .then(function(){ sheetSyncing = false; });
+  }
+  window.__kurikoSheetSync = syncProductsFromSheet;   // 動作確認用
 
   function listFor(m){ return products[m] || []; }
   function currentProduct(){
@@ -2557,6 +2782,7 @@
     els.labelTall.hidden = (mode !== "tall");
     els.headerUploadRow.hidden = (mode !== "tall");
     els.badgeUploadRow.hidden = (mode !== "wide");
+    if(els.sheetStatus) els.sheetStatus.hidden = !SHEET_SOURCES[mode] || !els.sheetStatusText.textContent;
     closeProductForm();
     if(free){ render(); }
     else { buildPresetGrid(); applyPreset(); }
@@ -2607,7 +2833,8 @@
           setTimeout(function(){ del.dataset.armed = ""; del.textContent = "×"; }, 4000);
           return;
         }
-        listFor(mode).splice(i, 1);
+        var removed = listFor(mode).splice(i, 1)[0];
+        if(removed && removed.sheetKey && sheetHidden.indexOf(removed.sheetKey) < 0) sheetHidden.push(removed.sheetKey);
         if(!listFor(mode).length) listFor(mode).push(blankProduct(mode));
         if(chosen[mode] >= listFor(mode).length) chosen[mode] = listFor(mode).length - 1;
         saveProducts(); closeProductForm(); buildPresetGrid(); applyPreset();
@@ -2886,5 +3113,6 @@
   headerImages = readJson(IMG_KEY);
   badgeImages = readJson(BADGE_IMG_KEY);
   setMode("wide");
+  syncProductsFromSheet();
 })();
 </script>
