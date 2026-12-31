@@ -131,7 +131,8 @@
   .badge-band{
     flex:none; align-self:flex-start;
     width: var(--badge-band); height: var(--badge-band);
-    background: var(--frame-color,#f6de9e) var(--badge-image, none) center/contain no-repeat;
+    /* 画像を置いたときは背景なし（白地に丸だけ）。画像が無いときだけ、シールを貼る用のベタ面 */
+    background: var(--badge-band-bg, var(--frame-color,#f6de9e)) var(--badge-image, none) center/contain no-repeat;
     margin: calc(var(--inner-pad, 0.8cqw) * -1) 0 0 calc(var(--inner-pad, 0.8cqw) * -1);
   }
   /* the circle is replaced by the band above; kept in the DOM so the badge data
@@ -2147,6 +2148,7 @@
     var prod = (mode === "wide") ? currentProduct() : null;
     var bres = resolveBadgeImage(prod);
     label.style.setProperty("--badge-image", bres.url ? 'url("' + bres.url + '")' : "none");
+    label.style.setProperty("--badge-band-bg", bres.url ? "transparent" : "");
     if(prod) updateBadgeChoice(bres.choice === "custom" ? "" : bres.choice);
 
     els.badgeText.textContent = state.badge;
