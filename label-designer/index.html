@@ -131,7 +131,8 @@
   .badge-band{
     flex:none; align-self:flex-start;
     width: var(--badge-band); height: var(--badge-band);
-    background: var(--frame-color,#f6de9e) var(--badge-image, none) center/contain no-repeat;
+    /* 画像を置いたときは背景なし（白地に丸だけ）。画像が無いときだけ、シールを貼る用のベタ面 */
+    background: var(--badge-band-bg, var(--frame-color,#f6de9e)) var(--badge-image, none) center/contain no-repeat;
     margin: calc(var(--inner-pad, 0.8cqw) * -1) 0 0 calc(var(--inner-pad, 0.8cqw) * -1);
   }
   /* the circle is replaced by the band above; kept in the DOM so the badge data
@@ -627,6 +628,16 @@
   .preset-card b{ font-size:12.5px; }
   .preset-card span{ font-size:11px; color:var(--text-muted); font-family:'Space Mono',monospace; }
   .header-upload{ display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+  .badge-choice{ display:flex; flex-wrap:wrap; gap:8px; }
+  .badge-choice button{
+    display:flex; align-items:center; gap:6px;
+    padding:6px 10px; border-radius:var(--radius-sm);
+    border:1px solid var(--border); background:var(--surface); color:var(--text);
+    font:inherit; font-size:12.5px; cursor:pointer;
+  }
+  .badge-choice button[aria-pressed="true"]{ border-color:var(--accent); background:var(--accent-soft); font-weight:700; }
+  .badge-choice img{ width:28px; height:28px; display:block; }
+  .badge-choice .none{ width:28px; height:28px; border-radius:50%; border:1px dashed var(--border); display:block; }
   .header-upload input[type="file"]{ font-family:inherit; font-size:12px; max-width:100%; }
 
   @media print{
@@ -724,6 +735,7 @@
       <button class="btn btn-ghost" id="randomBtn" type="button">🎲 おまかせ生成</button>
       <span class="status" id="statusOut" aria-live="polite"></span>
     </div>
+    <p class="font-note" id="kanteiryuNote" hidden>商品名の設定は「ＤＦ勘亭流」ですが、このPCにはインストールされていないため、代わりに「筆文字（太）」で表示しています。勘亭流で印刷・書き出しをする場合は、ダイナフォントが入ったPCで開いてください。</p>
 
     <section class="saved" id="savedSection">
       <div class="saved-head">
@@ -770,12 +782,13 @@
       <p class="hint" style="margin:12px 0 0;">変更した金額はこのPCに記録され、次に開いたときも保たれます。</p>
 
       <div id="badgeUploadRow" hidden>
-        <h3 class="sub">バッジ画像（左上 2cm のベタ面）</h3>
-        <div class="header-upload">
+        <h3 class="sub">左上のバッジ画像（2cm の四角）</h3>
+        <div class="badge-choice" id="badgeChoice"></div>
+        <div class="header-upload" style="margin-top:8px;">
           <input type="file" id="badgeFile" accept="image/png,image/jpeg,image/webp,image/svg+xml">
-          <button type="button" class="btn-sm" id="badgeClear">画像を外す</button>
+          <button type="button" class="btn-sm" id="badgeClear">自動に戻す</button>
         </div>
-        <p class="hint" style="margin:8px 0 0;">商品ごとに設定できます。画像はこのPC内にのみ保存されます。</p>
+        <p class="hint" style="margin:8px 0 0;">「自動」はバッジ文言に合わせて選びます（期間限定・店舗限定）。商品ごとに記録され、自分で読み込んだ画像はこのPC内にのみ保存されます。</p>
       </div>
 
       <div id="headerUploadRow" hidden>
@@ -821,7 +834,6 @@
         <span>テキスト</span><span>フォント</span><span>文字サイズ（%）</span><span>配置</span><span>位置</span>
       </div>
       <div id="formatRows"></div>
-      <p class="font-note" id="kanteiryuNote" hidden>ＤＦ勘亭流はこのPCにインストールされていないため、代わりに「筆文字（太）」で表示しています。勘亭流で印刷・書き出しをする場合は、ダイナフォントが入ったPCで開いてください。</p>
     </section>
 
     <section class="panel editor-panel">
@@ -905,6 +917,7 @@
     {id:"bebas",       label:"Bebas Neue",    family:"'Bebas Neue', sans-serif"}
   ];
   var ALL_FONTS = JP_FONTS.concat(LATIN_FONTS);
+  var SUBTITLE_FONTS = JP_FONTS.filter(function(f){ return f.id === "noto"; }).concat(LATIN_FONTS);
 
   // One row of the 書式 panel per text element: font + size + (optional) centering.
   var TEXT_ELEMENTS = [
@@ -912,7 +925,7 @@
     {key:"badge",    label:"バッジ文言",   list:JP_FONTS,    align:false},
     {key:"ruby",     label:"ふりがな",     list:JP_FONTS,    align:true},
     {key:"desc",     label:"商品詳細",     list:JP_FONTS,    align:true},
-    {key:"subtitle", label:"英語名",       list:LATIN_FONTS, align:true},
+    {key:"subtitle", label:"英語名",       list:SUBTITLE_FONTS, align:true},
     // Japanese faces carry Latin digits too, so the price can match the title.
     {key:"price",    label:"価格の数字",   list:ALL_FONTS,   align:false},
     {key:"allergy",  label:"アレルギー表示", list:JP_FONTS,  align:true}
@@ -947,7 +960,7 @@
       desc:"しっとり生地に自家製の栗あんを\n包み込んで焼き上げた、\n創業以来の看板商品です。",
       price:162, taxRate:8, allergies:DEFAULT_ALLERGIES,
       palette:"classic",
-      fonts:{title:"kanteiryu", badge:"kanteiryu", ruby:"kanteiryu", desc:"kanteiryu", subtitle:"kanteiryu", price:"kanteiryu", allergy:"kanteiryu"}
+      fonts:{title:"kanteiryu", badge:"noto", ruby:"noto", desc:"noto", subtitle:"noto", price:"noto", allergy:"noto"}
     },
     {
       name:"準定番", tag:"定番に次ぐ人気商品",
@@ -955,7 +968,7 @@
       desc:"ふんわり焼き上げた生地に、\n粒あんと大きな栗を\nまるごと挟みました。",
       price:194, taxRate:8, allergies:DEFAULT_ALLERGIES,
       palette:"autumn",
-      fonts:{title:"kanteiryu", badge:"kanteiryu", ruby:"kanteiryu", desc:"kanteiryu", subtitle:"kanteiryu", price:"kanteiryu", allergy:"kanteiryu"}
+      fonts:{title:"kanteiryu", badge:"noto", ruby:"noto", desc:"noto", subtitle:"noto", price:"noto", allergy:"noto"}
     },
     {
       name:"季節限定", tag:"旬の素材でつくる品",
@@ -963,7 +976,7 @@
       desc:"道明寺粉のもちもち食感と、\n桜葉の塩気がきいた\n春だけの和菓子です。",
       price:180, taxRate:8, allergies:DEFAULT_ALLERGIES,
       palette:"sakura",
-      fonts:{title:"kanteiryu", badge:"kanteiryu", ruby:"kanteiryu", desc:"kanteiryu", subtitle:"kanteiryu", price:"kanteiryu", allergy:"kanteiryu"}
+      fonts:{title:"kanteiryu", badge:"noto", ruby:"noto", desc:"noto", subtitle:"noto", price:"noto", allergy:"noto"}
     },
     {
       name:"期間限定", tag:"期間を区切って販売",
@@ -971,7 +984,7 @@
       desc:"大人気商品!!国産大豆の\nコクを生かした、なめらかで\n甘さ控えめのクリームです。",
       price:204, taxRate:8, allergies:DEFAULT_ALLERGIES,
       palette:"classic",
-      fonts:{title:"kanteiryu", badge:"kanteiryu", ruby:"kanteiryu", desc:"kanteiryu", subtitle:"kanteiryu", price:"kanteiryu", allergy:"kanteiryu"}
+      fonts:{title:"kanteiryu", badge:"noto", ruby:"noto", desc:"noto", subtitle:"noto", price:"noto", allergy:"noto"}
     }
   ];
 
@@ -1722,7 +1735,7 @@
    "tallDots","tallDesc","tallPrice","tallTaxPrice","tallAllergy","tallCopy",
    "presetPanel","presetGrid","presetHint","presetPrice","presetTaxRate","presetTaxOut",
    "headerUploadRow","headerFile","headerClear",
-   "badgeUploadRow","badgeFile","badgeClear",
+   "badgeUploadRow","badgeFile","badgeClear","badgeChoice",
    "productForm","productFormTitle","productFields","productSave","productCancel",
    "sheetStatus","sheetStatusText","sheetOpenLink","sheetReload"
   ].forEach(function(id){ els[id] = document.getElementById(id); });
@@ -1735,7 +1748,7 @@
   // Every text uses the title's face; the printed POPs are set in one font.
   function defaultFonts(){
     var o = {};
-    TEXT_ELEMENTS.forEach(function(e){ o[e.key] = "kanteiryu"; });
+    TEXT_ELEMENTS.forEach(function(e){ o[e.key] = (e.key === "title") ? "kanteiryu" : "noto"; });
     return o;
   }
   function defaultAligns(){
@@ -2134,8 +2147,10 @@
     });
 
     var prod = (mode === "wide") ? currentProduct() : null;
-    var bimg = prod ? badgeImages[prod.id] : null;
-    label.style.setProperty("--badge-image", bimg ? 'url("' + bimg + '")' : "none");
+    var bres = resolveBadgeImage(prod);
+    label.style.setProperty("--badge-image", bres.url ? 'url("' + bres.url + '")' : "none");
+    label.style.setProperty("--badge-band-bg", bres.url ? "transparent" : "");
+    if(prod) updateBadgeChoice(bres.choice === "custom" ? "" : bres.choice);
 
     els.badgeText.textContent = state.badge;
     els.badgeWrap.hidden = !state.badge.trim();   // presets without a badge (小倉あん など)
@@ -2207,13 +2222,7 @@
     els.presetTaxRate.addEventListener("change", savePriceEdit);
     els.headerFile.addEventListener("change", function(){ loadHeaderImage(this.files && this.files[0]); this.value = ""; });
     els.badgeFile.addEventListener("change", function(){ loadBadgeImage(this.files && this.files[0]); this.value = ""; });
-    els.badgeClear.addEventListener("click", function(){
-      var prod = currentProduct();
-      if(!prod) return;
-      delete badgeImages[prod.id];
-      writeJson(BADGE_IMG_KEY, badgeImages);
-      applyPreset();
-    });
+    els.badgeClear.addEventListener("click", function(){ setBadgeChoice(null); });
     els.productSave.addEventListener("click", submitProductForm);
     if(els.sheetReload) els.sheetReload.addEventListener("click", function(){ syncProductsFromSheet(); });
     els.productCancel.addEventListener("click", closeProductForm);
@@ -2258,7 +2267,7 @@
 
   // Filled in against fresh defaults so a stored set from an older version,
   // missing whatever has been added since, still loads.
-  var PREF_VERSION = 4;
+  var PREF_VERSION = 5;   // v5: 商品名以外の既定フォントを Noto Sans JP に
   function readPrefs(){
     try{
       var raw = localStorage.getItem(PREF_KEY);
@@ -2424,7 +2433,56 @@
   var chosen = {wide:0, tall:0};
   var products = {wide:[], tall:[]};
   var headerImages = {};   // tall product id -> data URL
-  var badgeImages = {};    // wide product id -> data URL
+  var badgeImages = {};    // wide product id -> data URL / "preset:〜" / "none"
+  // 左上のバッジ画像。何も選んでいなければバッジ文言（期間限定・店舗限定）に合わせて自動で出す。
+  var BADGE_PRESETS = [
+    {key:"kikan", label:"期間限定", src:"badges/kikan-gentei.png", match:"期間限定"},
+    {key:"tenpo", label:"店舗限定", src:"badges/tenpo-gentei.png", match:"店舗限定"}
+  ];
+  function badgePresetByKey(k){ for(var i = 0; i < BADGE_PRESETS.length; i++){ if(BADGE_PRESETS[i].key === k) return BADGE_PRESETS[i]; } return null; }
+  // 戻り値: {url, choice}  choice は "auto" / "none" / preset key / "custom"
+  function resolveBadgeImage(prod){
+    if(!prod) return {url:null, choice:"auto"};
+    var v = badgeImages[prod.id];
+    if(v === "none") return {url:null, choice:"none"};
+    if(typeof v === "string" && v.indexOf("preset:") === 0){
+      var p = badgePresetByKey(v.slice(7));
+      return {url:p ? p.src : null, choice:p ? p.key : "auto"};
+    }
+    if(v) return {url:v, choice:"custom"};
+    var text = (prod.badge || "").replace(/\s+/g, "");
+    for(var i = 0; i < BADGE_PRESETS.length; i++){ if(BADGE_PRESETS[i].match === text) return {url:BADGE_PRESETS[i].src, choice:"auto"}; }
+    return {url:null, choice:"auto"};
+  }
+  function setBadgeChoice(value){
+    var prod = currentProduct();
+    if(!prod) return;
+    if(value == null) delete badgeImages[prod.id]; else badgeImages[prod.id] = value;
+    writeJson(BADGE_IMG_KEY, badgeImages);
+    applyPreset();
+  }
+  function buildBadgeChoice(){
+    if(!els.badgeChoice) return;
+    els.badgeChoice.innerHTML = "";
+    var opts = [{key:"auto", label:"自動", value:null}]
+      .concat(BADGE_PRESETS.map(function(p){ return {key:p.key, label:p.label, value:"preset:"+p.key, src:p.src}; }))
+      .concat([{key:"none", label:"なし", value:"none"}]);
+    opts.forEach(function(o){
+      var b = document.createElement("button");
+      b.type = "button"; b.dataset.key = o.key;
+      if(o.src){ var im = document.createElement("img"); im.src = o.src; im.alt = ""; b.appendChild(im); }
+      else if(o.key === "none"){ var sp = document.createElement("span"); sp.className = "none"; b.appendChild(sp); }
+      b.appendChild(document.createTextNode(o.label));
+      b.addEventListener("click", function(){ setBadgeChoice(o.value); });
+      els.badgeChoice.appendChild(b);
+    });
+  }
+  function updateBadgeChoice(choice){
+    if(!els.badgeChoice) return;
+    Array.prototype.forEach.call(els.badgeChoice.children, function(b){
+      b.setAttribute("aria-pressed", String(b.dataset.key === choice));
+    });
+  }
   var editingIndex = -1;   // -1 = adding, otherwise the product being edited
 
   var WIDE_FIELDS = [
@@ -3112,6 +3170,7 @@
   loadProducts();
   headerImages = readJson(IMG_KEY);
   badgeImages = readJson(BADGE_IMG_KEY);
+  buildBadgeChoice();
   setMode("wide");
   syncProductsFromSheet();
 })();
