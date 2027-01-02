@@ -2556,7 +2556,6 @@
   ];
   var TALL_FIELDS = [
     {key:"name",        label:"一覧での表示名", type:"text"},
-    {key:"badge",       label:"バッジ文言（空欄でバッジなし）", type:"textarea", rows:2},
     {key:"title",       label:"商品名", type:"text"},
     {key:"ruby",        label:"ふりがな", type:"text"},
     {key:"sub",         label:"サブタイトル", type:"text", wide:true},
@@ -3080,8 +3079,9 @@
     t.style.setProperty("--header-image", img ? 'url("'+img+'")' : "none");
     els.tallHeaderHint.hidden = !!img;
 
-    els.tallBadge.textContent = p.badge || "";
-    els.tallBadge.parentNode.hidden = !(p.badge || "").trim();
+    // キティ型POPには期間限定・店舗限定の丸を入れない
+    els.tallBadge.textContent = "";
+    els.tallBadge.parentNode.hidden = true;
     renderRubyTitle(els.tallTitle, p.title || "", p.ruby || "");
     els.tallRuby.hidden = true;
     els.tallSub.textContent = p.sub || "";
