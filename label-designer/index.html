@@ -552,7 +552,7 @@
     display:flex; align-items:center; justify-content:center;
   }
   .tall-header-hint{
-    font-family:'Zen Kaku Gothic New',sans-serif;
+    font-family:'Noto Sans JP',sans-serif;
     font-size:2.2cqw; color:rgba(0,0,0,.42); letter-spacing:.05em;
   }
   .tall-body{ padding: 2.4cqw; display:flex; flex-direction:column; gap:1.8cqw; }
@@ -595,7 +595,7 @@
   }
   .tall-copy{
     margin:0; text-align:center;
-    font-family:'Space Mono',monospace;
+    font-family: var(--font-desc);   /* 下部の表記も説明文と同じフォント（既定 Noto Sans JP） */
     font-size:1.9cqw; color: var(--copy-color,#fff); letter-spacing:.02em;
   }
   #labelTall .price-block{ transform:none; }
