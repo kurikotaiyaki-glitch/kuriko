@@ -167,13 +167,19 @@
   }
 
   .heading-block{ min-width:0; flex:1; }
+  /* ふりがなは商品名の真上に固定：商品名の幅のかたまりにして、その中央に置く。
+     配置・位置ずらしは商品名のものに追従する。 */
+  .title-group{
+    text-align: var(--align-title, left);
+    transform: translate(var(--title-x,0px), var(--title-y,0px));
+  }
+  .title-box{ display:inline-block; max-width:100%; text-align:center; }
   .ruby{
     margin:0 0 .2cqw;
     font-weight:900;
     font-family: var(--font-ruby);
     font-size: calc(1.6cqw * var(--scale-ruby,1));
-    text-align: var(--align-ruby, left);
-    transform: translate(var(--ruby-x,0px), var(--ruby-y,0px));
+    text-align:center;
     color: var(--text-62, rgba(26,26,26,.62));
     letter-spacing:.08em;
   }
@@ -182,7 +188,6 @@
     font-weight:900;
     font-size: calc(7cqw * var(--scale-title,1));
     text-align: var(--align-title, left);
-    transform: translate(var(--title-x,0px), var(--title-y,0px));
     line-height:1.08;
     letter-spacing:.01em;
     overflow-wrap:anywhere;
@@ -557,13 +562,16 @@
     font-family: var(--font-badge); font-weight:900;
     font-size:3cqw; line-height:1.15; text-align:center; white-space:pre-line;
   }
+  /* ふりがなは商品名の真上に固定（商品名の幅の中央） */
+  .tall-heading{ flex:1; min-width:0; }
+  .tall-heading-box{ display:inline-block; max-width:100%; text-align:center; }
   .tall-title{
-    flex:1; min-width:0;
+    margin:0;
     font-family: var(--font-title); font-weight:900;
-    font-size:8cqw; line-height:1.05; color:#1a1a1a; overflow-wrap:anywhere;
+    font-size:8cqw; line-height:1.05; color:#1a1a1a; overflow-wrap:anywhere; text-align:left;
   }
   .tall-ruby{
-    margin:1.1cqw 0 0;
+    margin:0 0 .3cqw;
     font-family: var(--font-ruby);
     font-size:2.2cqw; line-height:1.2; color:#1a1a1a; text-align:center; letter-spacing:.08em;
   }
@@ -674,8 +682,10 @@
               <div class="badge-text" id="badgeText">定番</div>
             </div>
             <div class="heading-block">
-              <p class="ruby" id="rubyOut">くりまんじゅう</p>
-              <h2 class="title" id="titleOut">栗まんじゅう</h2>
+              <div class="title-group"><div class="title-box">
+                <p class="ruby" id="rubyOut">くりまんじゅう</p>
+                <h2 class="title" id="titleOut">栗まんじゅう</h2>
+              </div></div>
               <p class="subtitle" id="subtitleOut">Chestnut Manju</p>
             </div>
           </div>
@@ -705,9 +715,11 @@
           <div class="tall-inner">
             <div class="tall-top">
               <div class="tall-badge"><span id="tallBadge">店舗限定</span></div>
-              <h2 class="tall-title" id="tallTitle">ハローキティ♥焼き</h2>
+              <div class="tall-heading"><div class="tall-heading-box">
+                <p class="tall-ruby" id="tallRuby" hidden>せいぶでんしゃやき</p>
+                <h2 class="tall-title" id="tallTitle">ハローキティ♥焼き</h2>
+              </div></div>
             </div>
-            <p class="tall-ruby" id="tallRuby" hidden>せいぶでんしゃやき</p>
             <p class="tall-sub" id="tallSub">〈シャキシャキりんご〉〈Apple Cream〉</p>
             <div class="divider dotted" id="tallDots" aria-hidden="true"></div>
             <div class="tall-mid">
@@ -923,7 +935,7 @@
   var TEXT_ELEMENTS = [
     {key:"title",    label:"商品名",       list:JP_FONTS,    align:true},
     {key:"badge",    label:"バッジ文言",   list:JP_FONTS,    align:false},
-    {key:"ruby",     label:"ふりがな",     list:JP_FONTS,    align:true},
+    {key:"ruby",     label:"ふりがな",     list:JP_FONTS,    align:false},   // 配置・位置は商品名に追従
     {key:"desc",     label:"商品詳細",     list:JP_FONTS,    align:true},
     {key:"subtitle", label:"英語名",       list:SUBTITLE_FONTS, align:true},
     // Japanese faces carry Latin digits too, so the price can match the title.
@@ -1705,6 +1717,7 @@
   // size is a multiplier shown as a percentage).
   function posFieldsFor(key){
     var fields = [];
+    if(key === "ruby") return fields;   // ふりがなは商品名の真上に固定
     if(key === "badge"){
       fields.push({key:"badgeSize", label:"丸の大きさ（%）", min:20, max:300, step:5, factor:100});
     }
@@ -1937,7 +1950,13 @@
       item.appendChild(row);
 
       var fields = posFieldsFor(e.key);
-      {
+      if(!fields.length){
+        var fixedNote = document.createElement("span");
+        fixedNote.className = "fmt-none";
+        fixedNote.textContent = "—";
+        fixedNote.title = "商品名の真上に固定";
+        row.appendChild(fixedNote);
+      }else{
         var detail = document.createElement("div");
         detail.className = "fmt-detail";
         detail.hidden = true;
