@@ -167,27 +167,30 @@
   }
 
   .heading-block{ min-width:0; flex:1; }
-  /* ふりがなは商品名の真上に固定：商品名の幅のかたまりにして、その中央に置く。
-     配置・位置ずらしは商品名のものに追従する。 */
-  .title-group{
-    text-align: var(--align-title, left);
-    transform: translate(var(--title-x,0px), var(--title-y,0px));
+  /* ふりがなは商品名の中の「漢字の部分」の真上に載せる（小倉あん → 小倉の上に おぐら）。
+     .rb が漢字のかたまり、.rt がその上に浮かぶ読み。html2canvas でも崩れないよう <ruby> は使わない。 */
+  .ruby{ display:none !important; }
+  .rb{ position:relative; display:inline-block; }
+  .rb > .rt{
+    position:absolute; left:50%; bottom:100%;
+    transform: translateX(-50%);
+    white-space:nowrap; line-height:1; pointer-events:none;
   }
-  .title-box{ display:inline-block; max-width:100%; text-align:center; }
-  .ruby{
-    margin:0 0 .2cqw;
+  .title .rt{
     font-weight:900;
     font-family: var(--font-ruby);
     font-size: calc(1.6cqw * var(--scale-ruby,1));
-    text-align:center;
     color: var(--text-62, rgba(26,26,26,.62));
     letter-spacing:.08em;
+    margin-bottom:.15cqw;
   }
+  .title.has-ruby{ padding-top: calc(1.6cqw * var(--scale-ruby,1) + .3cqw); }
   .title{
     font-family: var(--font-title);
     font-weight:900;
     font-size: calc(7cqw * var(--scale-title,1));
     text-align: var(--align-title, left);
+    transform: translate(var(--title-x,0px), var(--title-y,0px));
     line-height:1.08;
     letter-spacing:.01em;
     overflow-wrap:anywhere;
@@ -562,19 +565,18 @@
     font-family: var(--font-badge); font-weight:900;
     font-size:3cqw; line-height:1.15; text-align:center; white-space:pre-line;
   }
-  /* ふりがなは商品名の真上に固定（商品名の幅の中央） */
-  .tall-heading{ flex:1; min-width:0; }
-  .tall-heading-box{ display:inline-block; max-width:100%; text-align:center; }
+  /* ふりがなは商品名の中の漢字の真上（横長POPと同じ .rb / .rt 方式） */
+  .tall-ruby{ display:none !important; }
   .tall-title{
-    margin:0;
+    flex:1; min-width:0; margin:0;
     font-family: var(--font-title); font-weight:900;
-    font-size:8cqw; line-height:1.05; color:#1a1a1a; overflow-wrap:anywhere; text-align:left;
+    font-size:8cqw; line-height:1.05; color:#1a1a1a; overflow-wrap:anywhere;
   }
-  .tall-ruby{
-    margin:0 0 .3cqw;
-    font-family: var(--font-ruby);
-    font-size:2.2cqw; line-height:1.2; color:#1a1a1a; text-align:center; letter-spacing:.08em;
+  .tall-title .rt{
+    font-family: var(--font-ruby); font-weight:400;
+    font-size:2.2cqw; color:#1a1a1a; letter-spacing:.08em; margin-bottom:.2cqw;
   }
+  .tall-title.has-ruby{ padding-top:2.6cqw; }
   .tall-sub{
     margin:1.4cqw 0 0;
     font-family: var(--font-subtitle);
@@ -682,10 +684,8 @@
               <div class="badge-text" id="badgeText">定番</div>
             </div>
             <div class="heading-block">
-              <div class="title-group"><div class="title-box">
-                <p class="ruby" id="rubyOut">くりまんじゅう</p>
-                <h2 class="title" id="titleOut">栗まんじゅう</h2>
-              </div></div>
+              <p class="ruby" id="rubyOut" hidden>くりまんじゅう</p>
+              <h2 class="title" id="titleOut">栗まんじゅう</h2>
               <p class="subtitle" id="subtitleOut">Chestnut Manju</p>
             </div>
           </div>
@@ -715,10 +715,8 @@
           <div class="tall-inner">
             <div class="tall-top">
               <div class="tall-badge"><span id="tallBadge">店舗限定</span></div>
-              <div class="tall-heading"><div class="tall-heading-box">
-                <p class="tall-ruby" id="tallRuby" hidden>せいぶでんしゃやき</p>
-                <h2 class="tall-title" id="tallTitle">ハローキティ♥焼き</h2>
-              </div></div>
+              <p class="tall-ruby" id="tallRuby" hidden>せいぶでんしゃやき</p>
+              <h2 class="tall-title" id="tallTitle">ハローキティ♥焼き</h2>
             </div>
             <p class="tall-sub" id="tallSub">〈シャキシャキりんご〉〈Apple Cream〉</p>
             <div class="divider dotted" id="tallDots" aria-hidden="true"></div>
@@ -1794,6 +1792,44 @@
   }
   function paletteById(id){ for(var i=0;i<PALETTES.length;i++){ if(PALETTES[i].id===id) return PALETTES[i]; } return PALETTES[0]; }
 
+  // ふりがなを「商品名のどの部分に載せるか」を決める。
+  // 読みと商品名で共通するかな（前後）を外し、残りの漢字の範囲に読みを載せる。
+  //   小倉あん / おぐら          → 小倉 の上に おぐら、あん はそのまま
+  //   栗まんじゅう / くりまんじゅう → 栗 の上に くり
+  //   西武電車焼き / せいぶでんしゃやき → 西武電車焼 の上に せいぶでんしゃや、き はそのまま
+  // 漢字が無い商品名は全体の上に載せる。
+  function isKanaChar(c){ return /[\u3040-\u30ff\u30fc\u309b\u309c]/.test(c); }
+  function rubySplit(title, reading){
+    title = String(title || ""); reading = String(reading || "").trim();
+    if(!title || !reading) return null;
+    // 漢字の無い商品名（よもぎあん など）は全体の上に載せる
+    if(!/[\u4e00-\u9fff\u3400-\u4dbf々]/.test(title)) return {pre:"", base:title, rt:reading, post:""};
+    var t = title, r = reading, pre = "", post = "";
+    while(t.length > 1 && r.length > 1 && t.slice(-1) === r.slice(-1) && isKanaChar(t.slice(-1))){
+      post = t.slice(-1) + post; t = t.slice(0, -1); r = r.slice(0, -1);
+    }
+    while(t.length > 1 && r.length > 1 && t.charAt(0) === r.charAt(0) && isKanaChar(t.charAt(0))){
+      pre += t.charAt(0); t = t.slice(1); r = r.slice(1);
+    }
+    var m = /^([^\u4e00-\u9fff\u3400-\u4dbf々]*)(.*[\u4e00-\u9fff\u3400-\u4dbf々])([^\u4e00-\u9fff\u3400-\u4dbf々]*)$/.exec(t);
+    if(m){ pre += m[1]; post = m[3] + post; t = m[2]; }
+    if(!t || !r) return {pre:"", base:title, rt:reading, post:""};
+    return {pre:pre, base:t, rt:r, post:post};
+  }
+  function renderRubyTitle(el, title, reading){
+    el.textContent = "";
+    var s = rubySplit(title, reading);
+    if(!s){ el.textContent = title || ""; el.classList.remove("has-ruby"); return; }
+    el.classList.add("has-ruby");
+    if(s.pre) el.appendChild(document.createTextNode(s.pre));
+    var rb = document.createElement("span"); rb.className = "rb";
+    var rt = document.createElement("span"); rt.className = "rt"; rt.textContent = s.rt;
+    rb.appendChild(rt); rb.appendChild(document.createTextNode(s.base));
+    el.appendChild(rb);
+    if(s.post) el.appendChild(document.createTextNode(s.post));
+  }
+  window.__rubySplit = rubySplit;   // 動作確認用
+
   function fontFamily(id){
     for(var i=0;i<ALL_FONTS.length;i++){ if(ALL_FONTS[i].id===id) return ALL_FONTS[i].family; }
     return ALL_FONTS[0].family;
@@ -2173,9 +2209,8 @@
 
     els.badgeText.textContent = state.badge;
     els.badgeWrap.hidden = !state.badge.trim();   // presets without a badge (小倉あん など)
-    els.rubyOut.textContent = state.ruby;
-    els.rubyOut.hidden = !state.ruby;
-    els.titleOut.textContent = state.title;
+    els.rubyOut.hidden = true;
+    renderRubyTitle(els.titleOut, state.title, state.ruby);
     els.subtitleOut.textContent = state.subtitle;
     els.subtitleOut.hidden = !state.subtitle;
     els.descOut.textContent = state.desc;
@@ -3047,9 +3082,8 @@
 
     els.tallBadge.textContent = p.badge || "";
     els.tallBadge.parentNode.hidden = !(p.badge || "").trim();
-    els.tallTitle.textContent = p.title || "";
-    els.tallRuby.textContent = p.ruby || "";
-    els.tallRuby.hidden = !(p.ruby || "").trim();
+    renderRubyTitle(els.tallTitle, p.title || "", p.ruby || "");
+    els.tallRuby.hidden = true;
     els.tallSub.textContent = p.sub || "";
     els.tallDesc.textContent = p.desc || "";
     els.tallPrice.textContent = p.price;
